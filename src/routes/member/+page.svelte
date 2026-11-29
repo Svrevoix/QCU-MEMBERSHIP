@@ -9,12 +9,24 @@
 		'overview' | 'capital' | 'loans' | 'statements' | 'purchases' | 'forms' | 'voice' | 'profile';
 	type ActivityFilter = 'All activity' | 'Payments' | 'Dividends';
 	type Modal = { title: string; body: string; confirmSignOut?: boolean };
+	type ProfileEdit = '' | 'office' | 'occupation' | 'address' | 'contact';
+	type AddressKey = 'house' | 'street' | 'city' | 'barangay' | 'province' | 'zip';
+	type AddressRecord = Record<AddressKey, string>;
 
 	const memberSessionKey = 'qcu-member-id';
 	const memberNo = '2026-1111';
 	const fullName = 'Juan Dela Cruz';
 	const firstName = 'Juan';
 	const initials = 'JD';
+	const initialOffice = 'FARM - SOIL';
+	const initialAddress: AddressRecord = {
+		house: '123 Sesame',
+		street: '[Street]',
+		city: 'Quezon City',
+		barangay: 'San Bartolome',
+		province: 'Metro Manila',
+		zip: '[ZIP]'
+	};
 	const menu: { id: Section; label: string; icon: string }[] = [
 		{
 			id: 'overview',
@@ -95,6 +107,76 @@
 			status: 'Pending'
 		}
 	];
+	const offices = [
+		'FINANCE - Admin, 2F',
+		'REGISTRAR - Admin, 2F',
+		'HR - Admin, 3F',
+		'COOP - Bautista Bldg, LG',
+		'BSA - Bautista Bldg, UG',
+		'EDUC - Bautista Bldg, 3F',
+		'ENTREP - Bautista Bldg, 4F',
+		'ENGINEERING - Bautista Bldg, 5F',
+		'I.T - Bautista Bldg, 6F',
+		'FARM - SOIL'
+	];
+	const occupations = [
+		{ label: 'Managers', examples: 'school principals, store managers' },
+		{ label: 'Professionals', examples: 'teachers, nurses, accountants' },
+		{
+			label: 'Technicians and associate professionals',
+			examples: 'computer technicians, laboratory technicians'
+		},
+		{
+			label: 'Clerical support workers',
+			examples: 'office clerks, encoders, receptionists'
+		},
+		{
+			label: 'Service and sales workers',
+			examples: 'security guards, cooks, cashiers'
+		},
+		{
+			label: 'Skilled agricultural, forestry and fishery workers',
+			examples: 'farmers, gardeners'
+		},
+		{
+			label: 'Craft and related trades workers',
+			examples: 'carpenters, electricians, plumbers'
+		},
+		{
+			label: 'Plant and machine operations, and assemblers',
+			examples: 'drivers, machine operators'
+		},
+		{ label: 'Elementary occupations', examples: 'cleaners, messengers, helpers' },
+		{ label: 'Armed forces occupations', examples: 'army officers' }
+	];
+	const addressFields: {
+		key: AddressKey;
+		label: string;
+		options?: string[];
+		canType?: boolean;
+		placeholder?: string;
+	}[] = [
+		{ key: 'house', label: 'House, unit or room', placeholder: 'House, unit or room' },
+		{ key: 'street', label: 'Street', placeholder: 'Street' },
+		{
+			key: 'city',
+			label: 'City or municipality',
+			options: ['Quezon City', 'Caloocan', 'Valenzuela', 'Malabon', 'San Jose del Monte'],
+			canType: true
+		},
+		{
+			key: 'barangay',
+			label: 'Barangay',
+			options: ['San Bartolome', 'Bagbag', 'Gulod', 'Novaliches Proper', 'Sauyo', 'Talipapa'],
+			canType: true
+		},
+		{
+			key: 'province',
+			label: 'Province',
+			options: ['Metro Manila', 'Bulacan', 'Rizal', 'Cavite', 'Laguna']
+		},
+		{ key: 'zip', label: 'ZIP code', placeholder: '1100' }
+	];
 	const peso = (value: number) =>
 		`₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -116,6 +198,26 @@
 	let modal = $state<Modal | null>(null);
 	let toast = $state('');
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
+	let profileEdit = $state<ProfileEdit>('');
+	let office = $state(initialOffice);
+	let officeDraft = $state(initialOffice);
+	let occupation = $state('Shopping center manager');
+	let occupationDraft = $state('');
+	let occupationSearch = $state('');
+	let address = $state<AddressRecord>({ ...initialAddress });
+	let addressDraft = $state<AddressRecord>({ ...initialAddress });
+	let addressTyping = $state<Partial<Record<AddressKey, boolean>>>({});
+	let addressError = $state('');
+	let mobileOnFile = $state('+63 999 999 ••••');
+	let emailOnFile = $state('juand•••••@gmail.com');
+	let emailGone = $state(false);
+	let mobileDraft = $state('');
+	let emailDraft = $state('');
+	let emailConfirmDraft = $state('');
+	let removeEmailDraft = $state(false);
+	let passwordConfirm = $state('');
+	let contactError = $state('');
+	let recentChanges = $state<{ date: string; type: string }[]>([]);
 
 	const themeNames: Record<Theme, string> = {
 		gold: 'Navy & Gold',
@@ -126,6 +228,13 @@
 	const shownActivities = $derived(
 		activities.filter((item) => filter === 'All activity' || item.type === filter)
 	);
+	const filteredOccupations = $derived.by(() => {
+		const query = occupationSearch.trim().toLowerCase();
+		return occupations.filter((item) =>
+			`${item.label} ${item.examples}`.toLowerCase().includes(query)
+		);
+	});
+	const maskedEmail = $derived(emailGone ? 'None on file' : emailOnFile);
 	const monthlyPayment = $derived((planAmount * 0.01) / (1 - Math.pow(1.01, -planTerm)));
 	const dateLine = $derived(
 		`Week ${Math.ceil((now.getDate() + new Date(now.getFullYear(), now.getMonth(), 1).getDay()) / 7)} · ${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`
@@ -186,6 +295,117 @@
 
 	function closeOnBackdrop(event: MouseEvent) {
 		if (event.target === event.currentTarget) modal = null;
+	}
+
+	function recordProfileChange(type: string) {
+		const date = new Date().toLocaleDateString('en-US', {
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
+		});
+		recentChanges = [{ date, type }, ...recentChanges];
+		profileEdit = '';
+		notify('Saved (preview only)');
+	}
+
+	function editOffice() {
+		officeDraft = office;
+		profileEdit = 'office';
+	}
+
+	function editOccupation() {
+		occupationDraft = '';
+		occupationSearch = '';
+		profileEdit = 'occupation';
+	}
+
+	function editAddress() {
+		addressDraft = { ...address };
+		addressTyping = {};
+		addressError = '';
+		profileEdit = 'address';
+	}
+
+	function updateAddressField(key: AddressKey, event: Event) {
+		addressDraft[key] = (event.currentTarget as HTMLInputElement | HTMLSelectElement).value;
+		addressError = '';
+	}
+
+	function toggleAddressInput(key: AddressKey) {
+		addressTyping = { ...addressTyping, [key]: !addressTyping[key] };
+	}
+
+	function saveAddress() {
+		const zip = addressDraft.zip.trim();
+		if (zip && zip !== '[ZIP]' && !/^\d{4}$/.test(zip)) {
+			addressError = 'ZIP code should be 4 digits.';
+			return;
+		}
+		address = { ...addressDraft };
+		recordProfileChange('Address');
+	}
+
+	function saveOccupation() {
+		if (!occupationDraft) {
+			notify('Pick an occupation first.');
+			return;
+		}
+		occupation = occupationDraft;
+		recordProfileChange('Occupation');
+	}
+
+	function cancelProfileEdit() {
+		profileEdit = '';
+		passwordConfirm = '';
+		contactError = '';
+		addressError = '';
+	}
+
+	function editContact() {
+		mobileDraft = '';
+		emailDraft = '';
+		emailConfirmDraft = '';
+		removeEmailDraft = false;
+		passwordConfirm = '';
+		contactError = '';
+		profileEdit = 'contact';
+	}
+
+	function maskEmail(email: string) {
+		const [name, domain] = email.split('@');
+		return `${name.slice(0, 4)}•••••@${domain}`;
+	}
+
+	function saveContact() {
+		const digits = mobileDraft.replace(/[\s-]/g, '');
+		if (!digits && !emailDraft && !removeEmailDraft) {
+			contactError = 'Nothing to change yet.';
+			return;
+		}
+		if (digits && !/^(09\d{9}|\+639\d{9})$/.test(digits)) {
+			contactError = 'Check the mobile number format.';
+			return;
+		}
+		if (emailDraft && (!emailDraft.includes('@') || emailDraft !== emailConfirmDraft)) {
+			contactError = 'The two e-mail addresses must match.';
+			return;
+		}
+		if (!passwordConfirm) {
+			contactError = 'Enter your password.';
+			return;
+		}
+		if (digits) mobileOnFile = `+63 *** *** ${digits.slice(-4)}`;
+		if (removeEmailDraft) {
+			emailGone = true;
+		} else if (emailDraft) {
+			emailGone = false;
+			emailOnFile = maskEmail(emailDraft);
+		}
+		mobileDraft = '';
+		emailDraft = '';
+		emailConfirmDraft = '';
+		passwordConfirm = '';
+		recordProfileChange('Mobile number and e-mail');
 	}
 
 	function submitSuggestion() {
@@ -1022,38 +1242,242 @@
 								Something wrong here? Bring a valid ID to the coop office, QCU San Bartolome campus.
 								Only the coop office can correct these details.
 							</p>
-							<button
-								class="profile-edit outline"
-								type="button"
-								onclick={() =>
-									showModal(
-										'Edit your profile',
-										'This demo profile is read-only. Please contact the cooperative office to request a change.'
-									)}
-							>
-								Edit your profile
+							<button class="outline" type="button" onclick={() => (section = 'forms')}>
+								Membership certificate
 							</button>
 						</article>
-						<article class="card">
+						<article class="card profile-card">
 							<h2>Your office</h2>
-							<div class="detail"><span>Office</span><b>FARM - SOIL</b></div>
-							<h2>Occupation</h2>
-							<div class="detail"><span>Occupation</span><b>Shopping center manager</b></div>
+							<p class="muted">
+								Where you work at the university. If your office moved — even for a while, like
+								during renovations — change it here.
+							</p>
+							{#if profileEdit !== 'office'}
+								<div class="detail"><span>Office</span><b>{office}</b></div>
+								<button class="profile-action outline" type="button" onclick={editOffice}>
+									Change office
+								</button>
+							{:else}
+								<label class="field">
+									Office
+									<select class="profile-input" bind:value={officeDraft}>
+										{#each offices as option}<option value={option}>{option}</option>{/each}
+									</select>
+								</label>
+								<div class="profile-actions">
+									<button
+										class="primary"
+										type="button"
+										onclick={() => {
+											office = officeDraft;
+											recordProfileChange('Office');
+										}}
+									>
+										Save office
+									</button>
+									<button class="outline" type="button" onclick={cancelProfileEdit}>Cancel</button>
+								</div>
+							{/if}
 						</article>
-						<article class="card">
+						<article class="card profile-card">
+							<h2>Your occupation</h2>
+							<p class="muted">The kind of work you do. Pick the closest one from the list.</p>
+							{#if profileEdit !== 'occupation'}
+								<div class="detail"><span>Occupation</span><b>{occupation}</b></div>
+								<button class="profile-action outline" type="button" onclick={editOccupation}>
+									Change occupation
+								</button>
+							{:else}
+								<p class="muted">
+									Tap or click the box to choose by kind of work, or type part of the job, like
+									“teacher” or “clerk”.<br />On file: {occupation}.
+								</p>
+								<input
+									class="profile-input"
+									aria-label="Search occupations"
+									placeholder="Type part of the job"
+									bind:value={occupationSearch}
+								/>
+								<div class="occupation-list" role="group" aria-label="Choose occupation">
+									{#each filteredOccupations as item}
+										<button
+											class="occupation-option outline"
+											type="button"
+											aria-pressed={occupationDraft === item.label}
+											onclick={() => (occupationDraft = item.label)}
+										>
+											<b>{item.label}</b><span>For example: {item.examples}</span>
+										</button>
+									{:else}
+										<p class="muted">No matching occupations. Try another search.</p>
+									{/each}
+								</div>
+								<div class="profile-actions">
+									<button class="primary" type="button" onclick={saveOccupation}>
+										Save occupation
+									</button>
+									<button class="outline" type="button" onclick={cancelProfileEdit}>Cancel</button>
+								</div>
+							{/if}
+						</article>
+						<article class="card profile-card">
 							<h2>Address</h2>
-							<div class="detail"><span>House, unit or room</span><b>123 Sesame</b></div>
-							<div class="detail"><span>Street</span><b>[Street]</b></div>
-							<div class="detail"><span>City</span><b>Quezon City</b></div>
-							<div class="detail"><span>Barangay</span><b>San Bartolome</b></div>
-							<div class="detail"><span>Province</span><b>Metro Manila</b></div>
-							<div class="detail"><span>ZIP code</span><b>[ZIP]</b></div>
+							{#if profileEdit !== 'address'}
+								<div>
+									{#each addressFields as field}
+										<div class="detail">
+											<span>{field.label}</span><b>{address[field.key] || '—'}</b>
+										</div>
+									{/each}
+								</div>
+								<button class="profile-action outline" type="button" onclick={editAddress}>
+									Change address
+								</button>
+							{:else}
+								{#each addressFields as field}
+									<div class="address-field">
+										<label class="field">
+											{field.label} (optional)
+											{#if field.options && !(field.canType && addressTyping[field.key])}
+												<select
+													class="profile-input"
+													value={addressDraft[field.key]}
+													onchange={(event) => updateAddressField(field.key, event)}
+												>
+													<option value="">Choose from the list</option>
+													{#each field.options as option}<option value={option}>
+															{option}
+														</option>{/each}
+												</select>
+											{:else}
+												<input
+													class="profile-input"
+													value={addressDraft[field.key]}
+													placeholder={field.placeholder}
+													oninput={(event) => updateAddressField(field.key, event)}
+												/>
+											{/if}
+										</label>
+										{#if field.canType}
+											<button
+												class="text-button"
+												type="button"
+												onclick={() => toggleAddressInput(field.key)}
+											>
+												{addressTyping[field.key]
+													? 'Choose from the list'
+													: 'Not in the list? Type it yourself'}
+											</button>
+										{/if}
+									</div>
+								{/each}
+								<p class="muted">ZIP code is 4 digits, like 1100.</p>
+								<div class="form-error" role="alert">{addressError}</div>
+								<div class="profile-actions">
+									<button class="primary" type="button" onclick={saveAddress}>Save address</button>
+									<button class="outline" type="button" onclick={cancelProfileEdit}>Cancel</button>
+								</div>
+							{/if}
 						</article>
-						<article class="card">
+						<article class="card profile-card">
 							<h2>Mobile number and e-mail</h2>
-							<div class="detail"><span>Mobile number</span><b>+63 999 999 ••••</b></div>
-							<div class="detail"><span>E-mail address</span><b>juand•••••@gmail.com</b></div>
-							<p class="muted">Contact details can be updated at the cooperative office.</p>
+							{#if profileEdit !== 'contact'}
+								<div class="detail"><span>Mobile number</span><b>{mobileOnFile}</b></div>
+								<div class="detail"><span>E-mail address</span><b>{maskedEmail}</b></div>
+								<p class="muted">
+									Your statement PDFs are password-protected. To open them, use your LAST NAME in
+									capital letters followed by the last 4 digits of your mobile number on file. For
+									example, a member surnamed Dela Cruz whose mobile number ends in 1234 would enter
+									DELACRUZ1234. Lower-case letters also work.
+								</p>
+								<button class="profile-action outline" type="button" onclick={editContact}>
+									Change
+								</button>
+							{:else}
+								<label class="field">
+									New mobile number (optional)
+									<input
+										class="profile-input"
+										type="tel"
+										bind:value={mobileDraft}
+										oninput={() => (contactError = '')}
+									/>
+								</label>
+								<p class="muted">
+									On file: {mobileOnFile}. Leave blank to keep it. Any format: 0xxx xxx xxxx or +63
+									xxx xxx xxxx.
+								</p>
+								<label class="field">
+									New e-mail address (optional)
+									<input
+										class="profile-input"
+										type="email"
+										bind:value={emailDraft}
+										oninput={() => (contactError = '')}
+									/>
+								</label>
+								<p class="muted">
+									On file: {maskedEmail}. Leave blank to keep it. You do not need an e-mail address
+									to use this portal; you sign in with your membership number.
+								</p>
+								<label class="field">
+									Type the new e-mail address again
+									<input
+										class="profile-input"
+										type="email"
+										bind:value={emailConfirmDraft}
+										oninput={() => (contactError = '')}
+									/>
+								</label>
+								<label class="remove-email">
+									<input type="checkbox" bind:checked={removeEmailDraft} />
+									Remove my e-mail address
+								</label>
+								<p class="muted">
+									A new mobile number is saved as soon as you press Save, and your statement PDFs
+									then open with your LAST NAME and the last 4 digits of the NEW number. If you
+									change your e-mail address, we send a link to the new address. It changes when you
+									open that link, and we then send a short notice to your current address.
+								</p>
+								<div class="detail">
+									<span>Your membership number</span><b>{memberNo} (cannot be changed)</b>
+								</div>
+								<label class="field">
+									Your password
+									<input
+										class="profile-input"
+										type="password"
+										autocomplete="current-password"
+										bind:value={passwordConfirm}
+										oninput={() => (contactError = '')}
+									/>
+								</label>
+								<p class="muted">To confirm it is you. A few wrong tries sign you out.</p>
+								<div class="form-error" role="alert">{contactError}</div>
+								<div class="profile-actions">
+									<button class="primary" type="button" onclick={saveContact}>Save</button>
+									<button class="outline" type="button" onclick={cancelProfileEdit}>Cancel</button>
+								</div>
+							{/if}
+						</article>
+						<article class="card profile-card">
+							<h2>Your recent changes</h2>
+							{#if recentChanges.length}
+								{#each recentChanges as change}
+									<div class="change-row">
+										<span>{change.date}</span><b>{change.type}</b><span class="tag success">
+											Saved
+										</span>
+									</div>
+								{/each}
+							{:else}
+								<p class="muted">No changes yet.</p>
+							{/if}
+							<p class="muted">
+								The coop office sees every change you make here, with your membership number, the
+								time and the network address it came from. Your change history is kept for 180 days.
+								The coop's audit log keeps a permanent record of every change.
+							</p>
 						</article>
 						<button class="signout outline" type="button" onclick={confirmSignOut}>Sign out</button>
 					</section>
@@ -1634,13 +2058,18 @@
 		accent-color: var(--accent);
 	}
 	textarea,
-	.field select {
+	.field select,
+	.profile-input {
 		width: 100%;
+		min-height: 46px;
 		padding: 12px;
 		border: 1px solid var(--line);
 		border-radius: 12px;
 		background: var(--bg2);
 		color: var(--text);
+	}
+	textarea {
+		min-height: auto;
 	}
 	.detail {
 		display: flex;
@@ -1658,9 +2087,71 @@
 	.profile-view {
 		max-width: 760px;
 	}
-	.profile-edit {
+	.profile-card {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.profile-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-start;
+		gap: 10px;
+	}
+	.profile-action {
 		align-self: flex-start;
-		margin-top: 14px;
+	}
+	.occupation-list {
+		max-height: 300px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		overflow-y: auto;
+	}
+	.occupation-option {
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		padding: 8px 14px;
+		border-radius: 14px;
+		text-align: left;
+	}
+	.occupation-option span {
+		font-size: 12px;
+		font-weight: 500;
+	}
+	.address-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.remove-email {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+	}
+	.remove-email input {
+		width: 20px;
+		height: 20px;
+		accent-color: var(--accent);
+	}
+	.form-error {
+		min-height: 20px;
+		color: var(--accent);
+		font-size: 13px;
+		font-weight: 700;
+	}
+	.change-row {
+		display: grid;
+		grid-template-columns: minmax(130px, 1fr) minmax(130px, 2fr) auto;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 0;
+		border-top: 1px solid var(--line);
+		font-size: 13px;
 	}
 	.voice-heading {
 		margin-bottom: 6px;
